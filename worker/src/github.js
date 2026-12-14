@@ -13,7 +13,9 @@ export function check(ok, status = 400, message = "请检查提交的内容。")
 export async function github(token, path, method = "GET", data) {
   check(token, 401, "请登录后访问。");
   const res = await fetch("https://api.github.com" + path, {
-    method, redirect: "error", cache: "no-store",
+    // This Workers compatibility date only supports manual/follow. Never follow
+    // redirects on requests carrying credentials.
+    method, redirect: "manual", cache: "no-store",
     headers: {
       Authorization: "Bearer " + token,
       Accept: "application/vnd.github+json",
@@ -22,6 +24,7 @@ export async function github(token, path, method = "GET", data) {
     },
     body: data && JSON.stringify(data),
   });
+  check(res.status < 300 || res.status >= 400, 502, "GitHub API 返回重定向，请检查仓库地址。");
   if (!res.ok) {
     const limited = res.status === 429 || res.headers.get("x-ratelimit-remaining") === "0";
     if (limited) throw new Problem(429, "GitHub 请求过于频繁，请稍后重试。");

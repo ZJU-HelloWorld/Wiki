@@ -43,22 +43,26 @@ export async function authPopup(url, req, env) {
     400, "授权校验失败，请关闭窗口重新登录。");
   const session = loginSession(env, ticket);
   check((await session.get())?.pending, 400, "授权已失效。");
+  let failure = "无法向 GitHub 兑换授权码，请稍后重新登录。";
   try {
     const code = url.searchParams.get("code");
     check(code, 400, "已取消授权。");
     const response = await fetch("https://github.com/login/oauth/access_token", {
-      method: "POST", headers: { Accept: "application/json" },
+      method: "POST", redirect: "manual", headers: { Accept: "application/json" },
       body: new URLSearchParams({
         client_id: env.CLIENT_ID, client_secret: env.CLIENT_SECRET, code,
         redirect_uri: callback, code_verifier: verifier,
       }),
     });
+    check(response.ok, 502, failure);
     const result = await response.json();
-    check(response.ok && result.access_token, 401, "GitHub 授权失败，请重新登录。");
+    check(result.access_token, 401, "GitHub 授权失败，请重新登录。");
+    failure = "无法核实 GitHub 账号和仓库权限，请稍后重新登录。";
     await authorize(env, result.access_token);
+    failure = "无法保存登录会话，请稍后重试。";
     await session.put({ token: result.access_token }, Math.min(result.expires_in || 28800, 28800));
   } catch (error) {
-    await session.put({ error: error instanceof Problem ? error.message : "授权服务暂时不可用。" }, 60);
+    await session.put({ error: error instanceof Problem ? error.message : failure }, 60);
   }
   return page('<span id="completed">授权流程已结束，请返回 Wiki 查看结果。</span>', {
     "Set-Cookie": cookie + "=; Max-Age=0" + cookieAttr,

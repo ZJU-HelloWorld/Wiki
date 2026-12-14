@@ -43,6 +43,7 @@ test("a private repository reader can sign in with no organization permission", 
   t.mock.method(globalThis, "fetch", async (url, init) => {
     assert.equal(init.headers.Authorization, "Bearer user-token");
     assert.equal(init.cache, "no-store");
+    assert.equal(init.redirect, "manual");
     paths.push(new URL(url).pathname);
     if (url === "https://api.github.com/user") return Response.json({ ...user, site_admin: true });
     assert.equal(url, "https://api.github.com" + ctx.root);
@@ -53,6 +54,16 @@ test("a private repository reader can sign in with no organization permission", 
   assert.deepEqual(paths, ["/user", ctx.root]);
   repo.permissions = { pull: true, admin: true };
   assert.equal((await authorize(env, ctx.token)).user.admin, true);
+});
+
+test("do not follow a redirect or treat its body as a GitHub user", async t => {
+  const network = t.mock.method(globalThis, "fetch", async (url, init) => {
+    assert.equal(url, "https://api.github.com/user");
+    assert.equal(init.redirect, "manual");
+    return Response.redirect("https://example.invalid/", 302);
+  });
+  await assert.rejects(authorize(env, ctx.token), { status: 502 });
+  assert.equal(network.mock.callCount(), 1);
 });
 
 test("reject invalid identity, missing read permission, public or internal repositories and disabled Issues", async t => {
@@ -90,6 +101,9 @@ test("reject forged OAuth state, keep token server-side and check PKCE", async t
   await assert.rejects(authPopup(callback, req, config), { status: 400 });
   callback.searchParams.set("state", state);
   t.mock.method(globalThis, "fetch", async (url, init) => {
+    // Node supports redirect: "error", but the deployed workerd version does not.
+    assert.equal(init.redirect, "manual");
+    new Request(url, init);
     if (url.includes("access_token")) {
       assert.equal(init.body.get("code_verifier"), verifier);
       return Response.json({ access_token: "private-value" });
