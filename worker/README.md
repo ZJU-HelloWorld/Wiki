@@ -56,6 +56,10 @@ npm.cmd run deploy
 
 登录使用 [GitHub App 用户授权](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app) 和 PKCE。GitHub 令牌只存放在 Worker 的会话对象中，最长 8 小时，浏览器内只保留随机会话标识。成员应允许登录弹窗，用完点击退出。
 
+每次登录都会通过 `prompt=select_account` 请求 GitHub 显示账号选择器。若授权后仍无法读取仓库，请用提示中的 GitHub 账号直接打开[私有仓库](https://github.com/ZJU-HelloWorld/Debug-Archive)。如果能打开，请管理员在[应用安装页](https://github.com/apps/zju-helloworld-debug-wiki/installations/new)检查组织安装、暂停状态和仓库范围。只安装到个人账号无法访问组织的私有仓库。
+
+登录时若仓库请求返回 404，Worker 会用同一个用户令牌查询[该账号可见的应用安装](https://docs.github.com/en/rest/apps/installations#list-app-installations-accessible-to-the-user-access-token)。看不到组织安装也可能是当前账号权限不足。查询结果仅用于提示，不会授予访问权限。
+
 ## 4. 接入 Wiki
 
 在 `ZJU-HelloWorld/Wiki` 仓库的 Settings → Secrets and variables → Actions → Variables 中新增 **Repository variable** `DEBUG_ARCHIVE_URL`，值为 Worker 的 HTTPS 根地址，不带 `/auth/callback`。这里仅存放公开网址。

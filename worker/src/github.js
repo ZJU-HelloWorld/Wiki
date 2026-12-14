@@ -40,7 +40,23 @@ export async function github(token, path, method = "GET", data) {
   return res.status === 204 ? null : res.json();
 }
 
-export async function authorize(env, token) {
+// A private repo can return 404 for either missing user access or missing app
+// access. Installation visibility is a diagnostic only, never a grant of access.
+async function loginHint(env, token) {
+  const result = await github(token, "/user/installations?per_page=100").catch(() => null);
+  const installs = result?.installations;
+  const org = installs?.find(i => i.account?.login?.toLowerCase() === env.ORG.toLowerCase());
+  if (org?.suspended_at) return `请管理员恢复 ${env.ORG} 的 GitHub App 安装。`;
+  if (org?.repository_selection === "selected") {
+    return `请确认账号能打开仓库，并请管理员检查 ${env.ORG} 的 GitHub App 是否已勾选 ${env.REPO}。`;
+  }
+  if (!org && installs && result.total_count === installs.length) {
+    return `当前账号看不到 ${env.ORG} 的应用安装。如果能直接打开仓库，请管理员确认 GitHub App 已安装到该组织并获准访问 ${env.REPO}。`;
+  }
+  return "请确认该账号和 GitHub App 都有仓库访问权限。";
+}
+
+export async function authorize(env, token, { diagnoseLogin = false } = {}) {
   // Use the same user access token for identity and effective repository permissions.
   const user = await github(token, "/user");
   check(Number.isSafeInteger(user?.id) && user.id > 0 && typeof user.login === "string" &&
@@ -50,13 +66,15 @@ export async function authorize(env, token) {
   try {
     repo = await github(token, root);
   } catch (error) {
-    if (error.status !== 404) throw error;
-    throw new Problem(403, "无权访问问题库，请检查你的账号和 GitHub App 是否都能访问该私有仓库。");
+    if (error.status !== 404 && error.status !== 403) throw error;
+    const hint = diagnoseLogin && error.status === 404
+      ? await loginHint(env, token) : "请确认该账号和 GitHub App 都有仓库访问权限。";
+    throw new Problem(403, `已选择 @${user.login}，但应用无法读取 ${env.ORG}/${env.REPO}。${hint}`);
   }
   // Fail closed if the repository is made public or switched to enterprise-wide access.
   check(Number.isSafeInteger(repo?.id) && repo.id > 0 && repo.visibility === "private" &&
     repo.private === true && repo.has_issues === true, 403, "问题库必须是已开启 Issues 的私有仓库。");
-  check(repo.permissions?.pull === true, 403, "你的 GitHub 账号没有问题库的读取权限。");
+  check(repo.permissions?.pull === true, 403, `GitHub 未确认 @${user.login} 的仓库读取权限，请检查账号或重新选择。`);
   return {
     token, root, repoId: repo.id,
     user: { id: user.id, login: user.login, admin: repo.permissions.admin === true },

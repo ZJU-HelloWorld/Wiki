@@ -85,15 +85,15 @@ function lock() {
       <rect x="13" y="27" width="38" height="29" rx="6"/><path d="M21 27V16a11 11 0 0 1 22 0v11M32 39v7"/>
     </svg>
     <h2>战队内部问题库</h2>
-    <p>请使用有权读取 ZJU-HelloWorld/Debug-Archive 私有仓库的 GitHub 账号登录。</p>
-    ${button("login", "使用 GitHub 登录 ↗", "primary")}
-    <p class="muted">如无法访问，请联系问题库管理员确认仓库权限。</p>
+    <p>请使用能访问 <a href="https://github.com/ZJU-HelloWorld/Debug-Archive" target="_blank" rel="noopener noreferrer">ZJU-HelloWorld/Debug-Archive ↗</a> 的 GitHub 账号。</p>
+    ${button("login", "选择 GitHub 账号登录 ↗", "primary")}
+    <p class="muted">每次登录都可以在 GitHub 窗口中选择或添加账号。</p>
   </section>`);
 }
 function login() {
   popup = window.open("/auth/login", "_blank", "popup,width=640,height=750");
   if (!popup) throw new Error("浏览器拦截了登录窗口，请允许本站弹出窗口。");
-  notice("请在新窗口中完成 GitHub 授权。");
+  notice("请在 GitHub 窗口中选择账号并完成授权。");
 }
 async function resume(deadline) {
   const profile = await api("me");

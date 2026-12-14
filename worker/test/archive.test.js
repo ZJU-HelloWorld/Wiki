@@ -94,6 +94,9 @@ test("reject forged OAuth state, keep token server-side and check PKCE", async t
   assert.match(start.headers.get("set-cookie"), /HttpOnly.*Secure/);
   const [, state, verifier] = cookie.split(".");
   const html = await start.text();
+  const target = new URL(html.match(/data-target="([^"]+)"/)[1].replaceAll("&amp;", "&"));
+  assert.equal(target.searchParams.get("prompt"), "select_account");
+  assert.equal(target.searchParams.has("login"), false);
   assert.ok(html.includes("code_challenge_method=S256"));
   assert.ok(!html.includes(verifier));
   const callback = new URL("https://archive.example/auth/callback?code=test&state=wrong");
@@ -117,6 +120,38 @@ test("reject forged OAuth state, keep token server-side and check PKCE", async t
   assert.equal(data.token, "private-value");
   assert.ok(!(await res.text()).includes(data.token));
   await assert.rejects(authPopup(callback, req, config), { status: 400 });
+});
+
+test("failed login identifies the chosen user and diagnoses app access without starting a session", async t => {
+  let data, installations;
+  const session = { put: async v => { data = v; }, get: async () => data };
+  const config = { ...env, STORE: { getByName: () => session } };
+  const login = new URL("https://archive.example/auth/login");
+  const selected = { account: { login: "TEST" }, repository_selection: "selected" };
+  t.mock.method(globalThis, "fetch", async url => {
+    if (url.endsWith("/access_token")) return Response.json({ access_token: "private-value" });
+    if (url.endsWith("/user")) return Response.json(user);
+    if (url.endsWith(ctx.root)) return new Response(null, { status: 404 });
+    assert.equal(url, "https://api.github.com/user/installations?per_page=100");
+    if (!installations) return new Response(null, { status: 403 });
+    return Response.json({ installations, total_count: installations.length });
+  });
+  for (const [rows, expected] of [
+    [[], /看不到 test 的应用安装/],
+    [[selected], /勾选 Debug-Archive/],
+    [[{ ...selected, suspended_at: "2026-01-01" }], /恢复/],
+    [null, /都有仓库访问权限/],
+  ]) {
+    installations = rows;
+    const start = await authPopup(login, new Request(login), config);
+    const cookie = start.headers.get("set-cookie").split(";")[0];
+    const callback = new URL("/auth/callback?code=test&state=" + cookie.split(".")[1], login);
+    await authPopup(callback, new Request(callback, { headers: { cookie } }), config);
+    assert.deepEqual(Object.keys(data), ["error"]);
+    assert.match(data.error, /@alice/);
+    assert.match(data.error, expected);
+    assert.doesNotMatch(data.error, /private-value/);
+  }
 });
 
 test("create with user token, close completed, allow retry of partial success", async t => {

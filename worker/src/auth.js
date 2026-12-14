@@ -27,7 +27,7 @@ export async function authPopup(url, req, env) {
     const ticket = random(), state = random(), verifier = random();
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
     const params = new URLSearchParams({
-      client_id: env.CLIENT_ID, redirect_uri: callback, state,
+      client_id: env.CLIENT_ID, redirect_uri: callback, state, prompt: "select_account",
       code_challenge: base64url(new Uint8Array(digest)), code_challenge_method: "S256",
     });
     const target = "https://github.com/login/oauth/authorize?" + params;
@@ -58,7 +58,7 @@ export async function authPopup(url, req, env) {
     const result = await response.json();
     check(result.access_token, 401, "GitHub 授权失败，请重新登录。");
     failure = "无法核实 GitHub 账号和仓库权限，请稍后重新登录。";
-    await authorize(env, result.access_token);
+    await authorize(env, result.access_token, { diagnoseLogin: true });
     failure = "无法保存登录会话，请稍后重试。";
     await session.put({ token: result.access_token }, Math.min(result.expires_in || 28800, 28800));
   } catch (error) {
