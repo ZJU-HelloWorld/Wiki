@@ -45,16 +45,24 @@ async function api(path, method = "GET", data) {
   const key = session;
   if (!key) throw new Error("请使用 GitHub 账号登录。");
   const file = data instanceof Blob;
-  const response = await fetch("/api/" + path, {
-    method, headers: { Authorization: "Bearer " + key,
-      "Content-Type": file ? data.type : "application/json" },
-    body: file ? data : JSON.stringify(data),
-  });
-  const image = response.ok && response.headers.get("Content-Type")?.startsWith("image/");
-  const result = await (image ? response.blob() : response.json());
+  let response, result;
+  try {
+    response = await fetch("/api/" + path, {
+      method, headers: { Authorization: "Bearer " + key,
+        "Content-Type": file ? data.type : "application/json" },
+      signal: method === "GET" ? AbortSignal.timeout(15000) : undefined,
+      body: file ? data : JSON.stringify(data),
+    });
+    const image = response.ok && response.headers.get("Content-Type")?.startsWith("image/");
+    result = await (image ? response.blob() : response.json());
+  } catch {
+    if (key === session && [401, 403].includes(response?.status)) lock();
+    throw new Error(method === "GET" ? "问题库连接中断或超时，请重新连接。" :
+      "未能确认提交结果，请先检查记录，避免重复提交。");
+  }
   if (key !== session) throw new Error("登录状态已变更。");
   if (!response.ok) {
-    if (path === "me" || [401, 403].includes(response.status)) lock();
+    if ([401, 403].includes(response.status)) lock();
     throw new Error(result.error);
   }
   return result;
@@ -337,12 +345,17 @@ function exportRecord() {
 }
 function report(err) {
   notice(err.message || "加载失败，请稍后重试。");
-  if (me && !main.querySelector("button")) main.innerHTML = button("refresh", "重新加载") + button("back","返回列表");
+  if (!session || (me && main.querySelector("button"))) return;
+  const controls = me ? button("refresh", "重新加载") + button("back", "返回列表")
+    : button("reconnect", "重新连接", "primary") + button("logout", "退出");
+  main.innerHTML = controls +
+      ' <a href="https://github.com/ZJU-HelloWorld/Debug-Archive/issues" target="_blank" rel="noopener noreferrer">在 GitHub 查看私有 Issues ↗</a>';
 }
 async function action(b) {
   if (b.dataset.id) return navigate(Number(b.dataset.id));
   switch (b.dataset.action) {
     case "login": return login();
+    case "reconnect": return restore();
     case "logout": {
       const key = session;
       lock();
@@ -417,8 +430,24 @@ window.addEventListener("message", ev => {
 window.onpopstate = () => { hash = location.hash; if (me && main.querySelector("button")) showRoute().catch(report); };
 new ResizeObserver(() => post({ type: "height", height: $("#archive").offsetHeight })).observe($("#archive"));
 post({ type: "ready" });
-try { session = sessionStorage.getItem("private-archive") || ""; } catch {}
-if (session) resume(Date.now() + 600000).catch(err => { if (!me) lock(); report(err); });
-else lock();
-// Recheck the live session instead of displaying a snapshot from browser history.
-window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); });
+function restore() {
+  if (!session) return lock();
+  screen('<p role="status">正在验证问题库访问权限…</p>');
+  resume(Date.now() + 600000).catch(report);
+}
+function restoreTab() {
+  try { session = sessionStorage.getItem("private-archive") || ""; } catch {}
+  restore();
+}
+restoreTab();
+// Discard private views before entering the back/forward cache. Revalidate the
+// session on return without reloading the cross-origin iframe and its assets.
+window.addEventListener("pagehide", event => {
+  if (!event.persisted) return;
+  clearTimeout(timer);
+  me = current = popup = null;
+  records = [];
+  $("#account").replaceChildren();
+  screen("");
+});
+window.addEventListener("pageshow", event => { if (event.persisted) restoreTab(); });

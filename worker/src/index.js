@@ -74,7 +74,11 @@ export default {
     out.headers.set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; " +
       "img-src blob: https://avatars.githubusercontent.com; connect-src 'self'; frame-ancestors " +
       parent + "; base-uri 'none'; form-action 'none'");
-    out.headers.set("Cache-Control", "private, no-store");
+    // Only the static shell is reusable across Wiki visits. Never cache OAuth,
+    // sessions, API results (including images), or error responses.
+    const shell = req.method === "GET" && res.status === 200 &&
+      ["/", "/app.js", "/app.css"].includes(url.pathname);
+    out.headers.set("Cache-Control", shell ? "private, max-age=300" : "private, no-store");
     out.headers.set("X-Robots-Tag", "noindex, nofollow");
     out.headers.set("X-Content-Type-Options", "nosniff");
     out.headers.set("Referrer-Policy", "no-referrer");
