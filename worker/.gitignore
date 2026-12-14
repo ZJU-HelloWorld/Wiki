@@ -1,0 +1,8 @@
+node_modules/
+public/app.js
+public/*.LEGAL.txt
+.wrangler/
+.dev.vars*
+.env*
+*.pem
+*.log

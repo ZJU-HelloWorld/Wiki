@@ -107,7 +107,8 @@ extra_javascript:
 # extra_css:
 #   - stylesheets/extra.css
 
-extra: 
+extra:
+    debug_archive_url: !ENV [DEBUG_ARCHIVE_URL, '']
 #     version:
 #         provider: mike
 #     consent:

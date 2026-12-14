@@ -1,0 +1,16 @@
+{% extends "main.html" %}
+{% block content %}
+  {{ page.content }}
+  {% if config.extra.debug_archive_url %}
+    <iframe id="debug-archive" title="调试问题汇总" data-origin="{{ config.extra.debug_archive_url | e }}"
+      style="width:100%;height:420px;border:0;display:block" allow="clipboard-write" referrerpolicy="no-referrer"></iframe>
+    <p id="archive-loading" role="status">正在连接调试问题库…</p>
+    <script src="{{ 'assets/debug-archive.js' | url }}" defer></script>
+  {% else %}
+    <div class="admonition info">
+      <p class="admonition-title">调试问题汇总尚未连接</p>
+      <p>管理员完成 <a href="{{ config.repo_url }}/blob/main/worker/README.md">部署配置</a> 后，拥有私有问题库读取权限的用户即可使用 GitHub 账号登录、查阅和发布记录。</p>
+    </div>
+  {% endif %}
+  <noscript>请启用 JavaScript 以使用调试问题库。</noscript>
+{% endblock %}

@@ -6,6 +6,7 @@ on:
         - main
 env:
   TZ: Asia/Hangzhou
+  DEBUG_ARCHIVE_URL: ${{ vars.DEBUG_ARCHIVE_URL }}
   
 jobs:
   deploy:
